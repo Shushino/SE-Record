@@ -79,7 +79,8 @@ enum ControlId : WORD
 {
     kCtrlRecord = 2,
     kCtrlPause = 3,
-    kCtrlStop = 4
+    kCtrlStop = 4,
+    kCtrlGain = 5
 };
 
 static constexpr UINT_PTR kUiTimerId = 1;
@@ -105,6 +106,34 @@ static int16_t ToPcm16(float sample)
 {
     const float clamped = std::clamp(sample, -1.0f, 1.0f);
     return static_cast<int16_t>(std::lrintf(clamped * 32767.0f));
+}
+
+// Leave normal levels unchanged, then smoothly compress peaks below full scale.
+// ToPcm16 still clamps as a final guard against rounding or unexpected values.
+static float SoftLimit(float sample)
+{
+    constexpr float knee = 0.8f;
+    constexpr float ceiling = 0.999f;
+    const float magnitude = std::abs(sample);
+
+    if (magnitude <= knee)
+    {
+        return sample;
+    }
+
+    const float compressed =
+        knee + (ceiling - knee) * std::tanh((magnitude - knee) / (ceiling - knee));
+
+    return sample < 0.0f ? -compressed : compressed;
+}
+
+// These presets are shown in the recording-level dropdown.
+static constexpr std::array<int, 7> kRecordingGainDb = {-6, -3, 0, 3, 6, 9, 12};
+
+static float GainFromDecibels(int decibels)
+{
+    // Audio gain uses 20 log10(amplitude), so the inverse is 10^(dB / 20).
+    return std::pow(10.0f, static_cast<float>(decibels) / 20.0f);
 }
 
 // Converts interleaved audio with any channel count into interleaved stereo.
@@ -1235,6 +1264,12 @@ public:
         return bitrateKbps_;
     }
 
+    // The UI may change gain during recording; the pump reads it atomically.
+    void SetRecordingGainDb(int decibels)
+    {
+        recordingGain_.store(GainFromDecibels(decibels), std::memory_order_relaxed);
+    }
+
     // Returns true once when a background MP3 conversion finishes.
     bool PollConversion(bool& succeeded, std::wstring& message)
     {
@@ -1563,6 +1598,7 @@ private:
         }
 
         float peak = 0.0f;
+        const float recordingGain = recordingGain_.load(std::memory_order_relaxed);
 
         while (framesWritten_ < target)
         {
@@ -1580,10 +1616,9 @@ private:
                 micFifo_.ReadFrame(frame, micLeft, micRight);
                 systemFifo_.ReadFrame(frame, systemLeft, systemRight);
 
-                // Unused sources contribute 0.0, so summing keeps full volume
-                // during solo or silent stretches while ToPcm16 clamps peaks.
-                const float left = micLeft + systemLeft;
-                const float right = micRight + systemRight;
+                // Apply user gain to the mix, then limit peaks before 16-bit PCM.
+                const float left = SoftLimit((micLeft + systemLeft) * recordingGain);
+                const float right = SoftLimit((micRight + systemRight) * recordingGain);
 
                 peak = std::max(peak, std::max(std::abs(left), std::abs(right)));
                 mix_[i * 2] = ToPcm16(left);
@@ -1634,6 +1669,7 @@ private:
     std::vector<float> stereoScratch_;
     std::vector<float> resampledScratch_;
     std::vector<int16_t> mix_;
+    std::atomic<float> recordingGain_{1.0f};
     uint64_t framesWritten_{};
     double activeSeconds_{};
     double lastTick_{};
@@ -1672,6 +1708,7 @@ private:
 static Recorder g_recorder;
 static HWND g_modeCombo = nullptr;
 static HWND g_formatCombo = nullptr;
+static HWND g_gainCombo = nullptr;
 static HWND g_statusLabel = nullptr;
 static HWND g_recordButton = nullptr;
 static HWND g_pauseButton = nullptr;
@@ -1704,11 +1741,22 @@ static void UpdateUiControls()
     EnableWindow(g_stopButton, recording ? TRUE : FALSE);
     EnableWindow(g_modeCombo, idle ? TRUE : FALSE);
     EnableWindow(g_formatCombo, idle ? TRUE : FALSE);
+    EnableWindow(g_gainCombo, converting ? FALSE : TRUE);
 
     if (!recording)
     {
         SetWindowTextW(g_pauseButton, L"Pause");
     }
+}
+
+// Reads the selected dB preset and applies it to the next audio pump interval.
+static void UpdateRecordingGainFromUi()
+{
+    int choice = static_cast<int>(SendMessageW(g_gainCombo, CB_GETCURSEL, 0, 0));
+    const int defaultChoice = 2;
+    const int lastChoice = static_cast<int>(kRecordingGainDb.size()) - 1;
+    choice = choice == CB_ERR ? defaultChoice : std::clamp(choice, 0, lastChoice);
+    g_recorder.SetRecordingGainDb(kRecordingGainDb[static_cast<size_t>(choice)]);
 }
 
 // Paints a scrolling double-buffered bar waveform from g_waveform.
@@ -1914,6 +1962,12 @@ static LRESULT CALLBACK MainWindowProc(HWND window, UINT message, WPARAM wParam,
 
     if (message == WM_COMMAND)
     {
+        if (LOWORD(wParam) == kCtrlGain && HIWORD(wParam) == CBN_SELCHANGE)
+        {
+            UpdateRecordingGainFromUi();
+            return 0;
+        }
+
         switch (LOWORD(wParam))
         {
             case kCtrlRecord:
@@ -1977,7 +2031,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         CW_USEDEFAULT,
         CW_USEDEFAULT,
         560,
-        380,
+        390,
         nullptr,
         nullptr,
         instance,
@@ -1998,12 +2052,76 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     SendMessageW(g_formatCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"MP3 (320 kbps)"));
     SendMessageW(g_formatCombo, CB_SETCURSEL, 0, 0);
 
+    // Keep recording level separate from Windows playback volume.
+    CreateWindowW(
+        L"STATIC",
+        L"Record level:",
+        WS_CHILD | WS_VISIBLE,
+        24,
+        110,
+        110,
+        24,
+        window,
+        nullptr,
+        instance,
+        nullptr);
+    g_gainCombo = CreateWindowW(
+        L"COMBOBOX",
+        L"",
+        WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST,
+        140,
+        106,
+        260,
+        160,
+        window,
+        reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kCtrlGain)),
+        instance,
+        nullptr);
+
+    for (const int decibels : kRecordingGainDb)
+    {
+        std::wstring label = decibels > 0 ? L"+" : L"";
+        label += std::to_wstring(decibels) + L" dB";
+
+        if (decibels == 0)
+        {
+            label += L" (default)";
+        }
+
+        SendMessageW(g_gainCombo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
+    }
+
+    SendMessageW(g_gainCombo, CB_SETCURSEL, 2, 0);
+    UpdateRecordingGainFromUi();
+
     g_recordButton = CreateWindowW(L"BUTTON", L"Record", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 420, 18, 100, 30, window, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kCtrlRecord)), instance, nullptr);
     g_pauseButton = CreateWindowW(L"BUTTON", L"Pause", WS_CHILD | WS_VISIBLE, 420, 54, 100, 30, window, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kCtrlPause)), instance, nullptr);
     g_stopButton = CreateWindowW(L"BUTTON", L"Stop", WS_CHILD | WS_VISIBLE, 420, 90, 100, 30, window, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kCtrlStop)), instance, nullptr);
 
-    g_visualizer = CreateWindowW(visualizerClass.lpszClassName, L"", WS_CHILD | WS_VISIBLE | WS_BORDER, 24, 132, 496, 150, window, nullptr, instance, nullptr);
-    g_statusLabel = CreateWindowW(L"STATIC", L"Ready", WS_CHILD | WS_VISIBLE, 24, 294, 496, 24, window, nullptr, instance, nullptr);
+    g_visualizer = CreateWindowW(
+        visualizerClass.lpszClassName,
+        L"",
+        WS_CHILD | WS_VISIBLE | WS_BORDER,
+        24,
+        148,
+        496,
+        150,
+        window,
+        nullptr,
+        instance,
+        nullptr);
+    g_statusLabel = CreateWindowW(
+        L"STATIC",
+        L"Ready",
+        WS_CHILD | WS_VISIBLE,
+        24,
+        310,
+        496,
+        24,
+        window,
+        nullptr,
+        instance,
+        nullptr);
 
     UpdateUiControls();
     SetTimer(window, kUiTimerId, kUiTimerIntervalMs, nullptr);
