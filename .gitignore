@@ -7,3 +7,8 @@ venv/
 .env
 dist/
 build/
+cmake-build-*/
+*.exe
+*.wav
+*.mp3
+*.wavtmp
