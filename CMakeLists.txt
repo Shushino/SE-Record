@@ -9,7 +9,7 @@ target_compile_definitions(OfflineAudioRecorder PRIVATE UNICODE _UNICODE NOMINMA
 target_link_libraries(OfflineAudioRecorder PRIVATE ole32 uuid avrt winmm comdlg32 ksuser)
 
 if(MINGW)
-    target_link_options(OfflineAudioRecorder PRIVATE -municode)
+    target_link_options(OfflineAudioRecorder PRIVATE -municode -static)
 endif()
 
 if(MSVC)

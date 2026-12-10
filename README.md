@@ -30,7 +30,7 @@ Build with MSYS2 UCRT64 G++ from a UCRT64 terminal or PowerShell where that
 toolchain is on `PATH`:
 
 ```powershell
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -municode -mwindows -Isrc src/main.cpp -o OfflineAudioRecorder.exe -lole32 -luuid -lavrt -lwinmm -lcomdlg32 -lksuser
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -municode -mwindows -static -Isrc src/main.cpp -o SE_Record.exe -lole32 -luuid -lavrt -lwinmm -lcomdlg32 -lksuser
 ```
 
 Alternatively, use CMake:
@@ -41,7 +41,9 @@ cmake --build build --config Release
 ```
 
 The CMake target enables strict warnings and adds MinGW's Unicode entry-point
-link option when using the MSYS2 toolchain.
+and static MinGW runtime link options when using the MSYS2 toolchain. This keeps
+the executable from requiring MSYS2's `libgcc`, `libstdc++`, or `libwinpthread`
+DLLs on another computer.
 
 For MP3 output, place `ffmpeg.exe` next to the recorder or make it available
 through `PATH`. If conversion cannot run, the recorded audio is preserved as a
