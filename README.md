@@ -17,6 +17,9 @@ a release asset named `SE_Record.exe`.
   not record the accessory microphone as system audio.
 - Save 16-bit PCM WAV or MP3 at 192, 256, or 320 kbps. MP3 export uses
   `ffmpeg.exe`.
+- Set recording level from -6 dB to +12 dB, including 0 dB as the default.
+  The control can be changed while recording; peaks are softly limited before
+  conversion to 16-bit PCM.
 - Use separate **Record**, **Pause/Resume**, and **Stop** controls. The source
   and format choices are locked while recording or converting.
 - See a scrolling waveform based on the mixed audio being written.
@@ -75,7 +78,10 @@ WASAPI capture (one worker per selected source)
   samples or inserting tiny silence gaps. Queues are bounded to one second.
   Timing still uses callback arrival time, not WASAPI's precise device-position
   timestamps.
-- Both-mode audio is summed and clamped. Two loud sources can therefore clip.
+- The selected recording gain is applied to the mixed audio. A soft limiter
+  compresses peaks above 0.8 full scale before PCM conversion, while the PCM
+  clamp remains as a final safety guard. Raising gain also raises background
+  noise; the limiter can reduce overload but cannot restore missing detail.
 - Pause gives pending packets about 100 ms to arrive, flushes the audio, then
   freezes the output timeline. Capture workers remain alive; audio during the
   pause is discarded. Stop also allows a short drain before the final flush.
@@ -95,12 +101,15 @@ WASAPI capture (one worker per selected source)
 ## Verification status
 
 - The source is built with strict warnings as errors using MSYS2 UCRT64 G++.
+  MinGW runtime libraries are statically linked, so the executable does not
+  need the MSYS2 C++ runtime DLLs on other PCs.
 - No permanent automated test target is included in this repository. Earlier
   reviewers reported tests of extracted pipeline code, but those harnesses were
   not supplied here; treat those reports as separate from this build check.
-- Live microphone and loopback capture, Pause/Resume, Bluetooth switching,
-  waveform motion, and MP3 export/fallback still require manual testing on a
-  Windows machine with the relevant devices and FFmpeg setup.
+- The user confirmed the previous recorder build works and that the loopback
+  jitter fix removed the crackling. The new recording-level control and limiter
+  need a listening check on Windows; they affect the output mix and were not
+  verified with live devices in this build environment.
 
 ## Known limitations
 
