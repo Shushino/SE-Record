@@ -22,6 +22,8 @@ a release asset named `SE_Record.exe`.
   conversion to 16-bit PCM.
 - Use separate **Record**, **Pause/Resume**, and **Stop** controls. The source
   and format choices are locked while recording or converting.
+- See the local start time and elapsed recording time. The elapsed clock excludes
+  paused time, and the app warns once with about five minutes of WAV capacity left.
 - See a scrolling waveform based on the mixed audio being written.
 - Continue recording through default playback-device changes. The app checks
   for endpoint changes and retries capture every 500 ms while recording.
@@ -85,7 +87,8 @@ WASAPI capture (one worker per selected source)
 - Pause gives pending packets about 100 ms to arrive, flushes the audio, then
   freezes the output timeline. Capture workers remain alive; audio during the
   pause is discarded. Stop also allows a short drain before the final flush.
-- WAV output is classic RIFF with 32-bit chunk sizes. At the approximately
+- WAV output is classic RIFF with 32-bit chunk sizes. The app gives a one-time
+  warning when about five minutes of WAV capacity remain. At the approximately
   4 GB limit, or on a disk-write error, recording stops and reports the partial
   file path. It does not automatically split into another file.
 - If WAV writing fails, MP3 conversion is skipped so the partial recording is

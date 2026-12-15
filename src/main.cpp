@@ -48,6 +48,10 @@ using Microsoft::WRL::ComPtr;
 
 // Everything is resampled and written as 48 kHz stereo 16-bit PCM.
 static constexpr DWORD kOutputSampleRate = 48000;
+static constexpr uint64_t kRiffMaxDataBytes = 0xFFFFFFFFull - 64;
+static constexpr uint64_t kWavLimitWarningSeconds = 5 * 60;
+static constexpr uint64_t kWavBytesPerSecond = kOutputSampleRate * 2 * sizeof(int16_t);
+static constexpr uint64_t kWavLimitWarningBytes = kWavLimitWarningSeconds * kWavBytesPerSecond;
 
 // Hold back 100 ms behind real time so slightly late packets land at their
 // real timestamp instead of causing a gap.
@@ -448,6 +452,11 @@ public:
         return dataBytes_;
     }
 
+    uint64_t RemainingBytesBeforeLimit() const
+    {
+        return kRiffMaxDataBytes - dataBytes_;
+    }
+
     bool WritePcm(const int16_t* samples, size_t count)
     {
         if (!Ready() || failed_)
@@ -464,7 +473,7 @@ public:
 
         // Classic WAV uses 32-bit chunk sizes (~4 GB max).  Stop writing past
         // that limit instead of overflowing the header into a corrupt file.
-        if (static_cast<uint64_t>(dataBytes_) + bytes > 0xFFFFFFFFull - 64)
+        if (static_cast<uint64_t>(dataBytes_) + bytes > kRiffMaxDataBytes)
         {
             failed_ = true;
             return false;
@@ -1082,6 +1091,7 @@ public:
             framesWritten_ = 0;
             activeSeconds_ = 0.0;
             lastTick_ = SecondsNow();
+            GetLocalTime(&recordingStartLocalTime_);
             paused_ = false;
             outputReconnectPending_ = false;
             micReconnectPending_ = false;
@@ -1194,6 +1204,28 @@ public:
     bool Paused() const
     {
         return paused_;
+    }
+
+    // Returns the local start clock and elapsed recording time.
+    // Paused time is excluded so the duration matches the saved audio.
+    void GetRecordingTiming(SYSTEMTIME& startTime, double& elapsedSeconds)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        startTime = recordingStartLocalTime_;
+        elapsedSeconds = activeSeconds_;
+
+        if (recording_ && !paused_)
+        {
+            elapsedSeconds += SecondsNow() - lastTick_;
+        }
+    }
+
+    // The active writer is a WAV file, including the temporary file for MP3.
+    bool WavLimitApproaching()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return writer_.Ready() &&
+            writer_.RemainingBytesBeforeLimit() <= kWavLimitWarningBytes;
     }
 
     void TogglePause()
@@ -1673,6 +1705,7 @@ private:
     uint64_t framesWritten_{};
     double activeSeconds_{};
     double lastTick_{};
+    SYSTEMTIME recordingStartLocalTime_{};
 
     std::atomic<bool> pumpRunning_{false};
     std::atomic<bool> writeFailed_{false};
@@ -1713,20 +1746,71 @@ static HWND g_statusLabel = nullptr;
 static HWND g_recordButton = nullptr;
 static HWND g_pauseButton = nullptr;
 static HWND g_stopButton = nullptr;
+static uint64_t g_lastDisplayedElapsedSecond = static_cast<uint64_t>(-1);
+static bool g_wavLimitWarningShown = false;
 
 static void SetStatus(const std::wstring& text)
 {
     SetWindowTextW(g_statusLabel, text.c_str());
 }
 
-static std::wstring RecordingStatusText()
+static std::wstring TwoDigits(uint64_t value)
 {
-    if (g_recorder.Mp3Mode())
+    std::wstring text = std::to_wstring(value);
+
+    if (text.size() < 2)
     {
-        return L"Recording MP3 at " + std::to_wstring(g_recorder.BitrateKbps()) + L" kbps";
+        text.insert(text.begin(), L'0');
     }
 
-    return L"Recording WAV";
+    return text;
+}
+
+static std::wstring FormatElapsedTime(double elapsedSeconds)
+{
+    const uint64_t totalSeconds = static_cast<uint64_t>(std::max(0.0, elapsedSeconds));
+    const uint64_t hours = totalSeconds / 3600;
+    const uint64_t minutes = (totalSeconds / 60) % 60;
+    const uint64_t seconds = totalSeconds % 60;
+
+    return TwoDigits(hours) + L":" + TwoDigits(minutes) + L":" + TwoDigits(seconds);
+}
+
+static std::wstring FormatStartTime(const SYSTEMTIME& startTime)
+{
+    return TwoDigits(startTime.wHour) + L":" +
+        TwoDigits(startTime.wMinute) + L":" +
+        TwoDigits(startTime.wSecond);
+}
+
+static std::wstring RecordingStatusText()
+{
+    SYSTEMTIME startTime{};
+    double elapsedSeconds = 0.0;
+    g_recorder.GetRecordingTiming(startTime, elapsedSeconds);
+
+    std::wstring status;
+
+    if (g_recorder.Paused())
+    {
+        status = L"Paused";
+    }
+    else if (g_recorder.Mp3Mode())
+    {
+        status = L"Recording MP3 at " + std::to_wstring(g_recorder.BitrateKbps()) + L" kbps";
+    }
+    else
+    {
+        status = L"Recording WAV";
+    }
+
+    if (g_wavLimitWarningShown)
+    {
+        status = L"WAV nearing 4 GB limit - stop soon";
+    }
+
+    return status + L" | Started " + FormatStartTime(startTime) +
+        L" | Elapsed " + FormatElapsedTime(elapsedSeconds);
 }
 
 // Keeps button and combo-box enabled states aligned with the recorder state.
@@ -1875,6 +1959,8 @@ static void StartRecordingFromUi(HWND window)
 
     if (g_recorder.Start(mode, path, mp3, bitrate))
     {
+        g_lastDisplayedElapsedSecond = static_cast<uint64_t>(-1);
+        g_wavLimitWarningShown = false;
         UpdateUiControls();
         SetStatus(RecordingStatusText());
     }
@@ -1918,6 +2004,26 @@ static LRESULT CALLBACK MainWindowProc(HWND window, UINT message, WPARAM wParam,
     if (message == WM_TIMER && wParam == kUiTimerId)
     {
         g_recorder.CheckForDeviceChanges();
+
+        if (g_recorder.Recording() && !g_recorder.WriteFailed())
+        {
+            if (!g_wavLimitWarningShown && g_recorder.WavLimitApproaching())
+            {
+                g_wavLimitWarningShown = true;
+                g_lastDisplayedElapsedSecond = static_cast<uint64_t>(-1);
+            }
+
+            SYSTEMTIME startTime{};
+            double elapsedSeconds = 0.0;
+            g_recorder.GetRecordingTiming(startTime, elapsedSeconds);
+            const uint64_t elapsedWholeSeconds = static_cast<uint64_t>(elapsedSeconds);
+
+            if (elapsedWholeSeconds != g_lastDisplayedElapsedSecond)
+            {
+                SetStatus(RecordingStatusText());
+                g_lastDisplayedElapsedSecond = elapsedWholeSeconds;
+            }
+        }
 
         if (g_recorder.Recording() && g_recorder.WriteFailed())
         {
@@ -1980,7 +2086,7 @@ static LRESULT CALLBACK MainWindowProc(HWND window, UINT message, WPARAM wParam,
                     g_recorder.TogglePause();
                     const bool paused = g_recorder.Paused();
                     SetWindowTextW(g_pauseButton, paused ? L"Resume" : L"Pause");
-                    SetStatus(paused ? L"Paused" : RecordingStatusText());
+                    SetStatus(RecordingStatusText());
                 }
                 return 0;
 
