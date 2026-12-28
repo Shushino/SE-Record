@@ -2117,6 +2117,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 
     WNDCLASSW mainClass{};
     mainClass.hInstance = instance;
+    mainClass.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
     mainClass.lpfnWndProc = MainWindowProc;
     mainClass.lpszClassName = L"OfflineRecorder";
     mainClass.hCursor = LoadCursor(nullptr, IDC_ARROW);

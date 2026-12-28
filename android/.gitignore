@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+.cxx/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+*.m4a
+*.pcm
+/tools/m4a-split/

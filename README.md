@@ -1,15 +1,29 @@
-# Offline Audio Recorder
+# SE Record
 
-A small native Windows recorder written in C++17. It uses the default Windows
-audio devices and saves stereo recordings locally.
+SE Record saves local audio on Windows and Android. It began after a lecture recording went silent halfway through a Bluetooth switch. The goal is simple. Record the audio you need, see when the signal drops, and keep a file you can play later.
 
-## Download
+[Download for Windows and Android](https://github.com/Shushino/SE-Record/releases/latest) | [Android setup, build and testing](android/standalone/README.md)
 
-Download the Windows executable from the [latest GitHub release](https://github.com/Shushino/SE-Record/releases/latest).
-The repository contains source and build files; the executable is published as
-a release asset named `SE_Record.exe`.
+| Platform | Download | Capture and formats |
+| --- | --- | --- |
+| Windows x64 1.2.1 | SE_Record.exe | Default output, microphone or both. WAV and optional MP3 via FFmpeg. |
+| Android 12+ | SE-Record-Android-1.1.0.apk | Device, mic or mix. WAV, MP3 and M4A. Meeting support varies by device. |
 
-## Features
+## Android
+
+Open **Recorder** for permitted media, games or microphone recording. Pick an input and format, then start. Tap the floating button to see controls. Pause and Stop require a separate tap. The minus collapses the menu without ending the recording. Library groups split parts and provides playback, export and sharing.
+
+**Meetings** uses a separate helper derived from JemRec. Setup involves Android debugging and pairing, which grant substantial access. Only pair a build you trust. Ordinary device playback capture can be silent for calls. Remote only excludes SE Record's microphone. Both sides can record the room even with the meeting mic muted. Use recording with permission. Use Stop and save or end the meeting. Review the [setup notes](android/standalone/README.md) before enabling it.
+
+Meeting capture was tested on a ZTE Blade A35 running Android 14 with Google Meet. Device support varies. Switching outputs may introduce a gap. The meter indicates signal strength, not speech clarity. Offline transcription is outside this release.
+
+**Upgrading from development builds**. Public Android releases use a dedicated release certificate. A debug installation needs an update signed with its original development key. Back up recordings and settings before any manual migration.
+
+## Credits
+
+Thank you to **[jemcik](https://github.com/jemcik)** for [JemRec](https://github.com/jemcik/JemRec). SE Record Android adapts substantial parts of JemRec 1.25, including meeting capture, setup, call monitoring, recovery and playback. SE Record adds its own recorder, interface, file management and export workflow. The Android sources retain the [Apache 2.0 license](android/standalone/LICENSE) and [third-party notices](android/standalone/NOTICE.md), including scrcpy, libadb-android and Jump3r. Windows uses a separate C++ implementation.
+
+## Windows features
 
 - Record the microphone, system playback, or both together.
 - System capture uses WASAPI loopback, so it records audio Windows sends to the
@@ -35,7 +49,8 @@ Build with MSYS2 UCRT64 G++ from a UCRT64 terminal or PowerShell where that
 toolchain is on `PATH`:
 
 ```powershell
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -municode -mwindows -static -Isrc src/main.cpp -o SE_Record.exe -lole32 -luuid -lavrt -lwinmm -lcomdlg32 -lksuser
+windres -Isrc src/record.rc -O coff -o record-icon.o
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -municode -mwindows -static -Isrc src/main.cpp record-icon.o -o SE_Record.exe -lole32 -luuid -lavrt -lwinmm -lcomdlg32 -lksuser
 ```
 
 Alternatively, use CMake:
@@ -106,7 +121,7 @@ WASAPI capture (one worker per selected source)
 - The source is built with strict warnings as errors using MSYS2 UCRT64 G++.
   MinGW runtime libraries are statically linked, so the executable does not
   need the MSYS2 C++ runtime DLLs on other PCs.
-- No permanent automated test target is included in this repository. Earlier
+- The Windows build has no permanent automated test target. Earlier
   reviewers reported tests of extracted pipeline code, but those harnesses were
   not supplied here; treat those reports as separate from this build check.
 - The user confirmed the previous recorder build works and that the loopback
@@ -132,4 +147,4 @@ WASAPI capture (one worker per selected source)
 - `src/main.cpp`: WASAPI capture, resampling, mixing, WAV/MP3 output, waveform,
   and Win32 UI.
 - `CMakeLists.txt`: optional CMake build configuration.
-- `REVIEW_NOTES.md`: review summary, source comparison, and verification notes.
+- `src/record.rc` and `src/se-record.ico` provide the Windows application icon.

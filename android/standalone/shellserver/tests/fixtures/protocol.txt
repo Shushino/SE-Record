@@ -1,0 +1,80 @@
+# The replies the recorder sends the app over loopback as lines of text, as
+# both sides speak them (0.26, 2026-11-01): not the handshake's answer (the
+# recorder's nonce and MAC, bytes) nor the audio a capture (R) streams. One
+# reply per line, four columns split by tabs:
+#
+#   command   the command byte(s) the app sends (Commands.run)
+#   app       source text in the app that reads this reply; "-" when the app
+#             only logs or passes it on
+#   recorder  source text in shellserver/src that writes it
+#   example   a reply as the recorder builds it
+#
+# Both sides are written by hand and built apart: the app never compiles the
+# recorder's sources. ProtocolTest (app) checks that each side still has its
+# text and that the app's parsers read each example; WireTest (daemon-tests)
+# builds each example with the recorder's own Wire or Checks, except the
+# rows that are no format of the recorder's (a LIST's and S's file names,
+# C's free text; a LIST's end, "end N", is built).
+# An installed app talks to whatever recorder is running, possibly an older
+# one for days off Wi-Fi, so a reply changes only with both sides at once.
+P	"PONG"	"PONG "	PONG 2 1a2b3c4d fetch-length list-end app-calls
+Q	"BYE"	"BYE"	BYE
+Q	"BUSY"	"BUSY"	BUSY
+O	"OFF NOW"	"OFF NOW"	OFF NOW
+O	"OFF AFTER CALL"	"OFF AFTER CALL"	OFF AFTER CALL
+O	"OFF TOO LATE"	"OFF TOO LATE"	OFF TOO LATE
+O	startsWith("OFF")	"OFF CANCELLED"	OFF CANCELLED
+T	startsWith("TRACK ")	"TRACK "	TRACK on
+a	startsWith("APPCALLS ")	"APPCALLS "	APPCALLS 1 0 1
+B	"LISTENER ok"	"LISTENER "	LISTENER ok
+B	"LISTENER failed"	"LISTENER "	LISTENER failed
+J	"PAIRING ok"	"PAIRING "	PAIRING ok
+J	"PAIRING failed"	"PAIRING "	PAIRING failed
+I	"WIRELESS off"	"WIRELESS off"	WIRELESS off
+I	"WIRELESS already-off"	"WIRELESS already-off"	WIRELESS already-off
+I	"WIRELESS usb-off"	"WIRELESS usb-off"	WIRELESS usb-off
+I	"WIRELESS refused"	"WIRELESS refused"	WIRELESS refused
+I	"WIRELESS unread"	"WIRELESS unread"	WIRELESS unread
+Z	startsWith("QUALITY ")	"QUALITY "	QUALITY 32000
+f	startsWith("FORM ")	"FORM "	FORM mono
+U	startsWith("USB default ")	"USB default "	USB default 4
+U	"USB setting"	"USB setting"	USB setting
+U	"USB busy"	"USB busy"	USB busy
+U	"USB unreadable"	"USB unreadable"	USB unreadable
+M	"OVERLAY ok"	"OVERLAY "	OVERLAY ok
+M	"OVERLAY failed"	"OVERLAY "	OVERLAY failed
+K	startsWith("SKIP ")	"SKIP "	SKIP current
+V	startsWith("VOIP ")	"VOIP "	VOIP 3 armed
+W	parts[0] != "WATCH"	return "WATCH " + WATCH_FORMAT	WATCH 1 since=1761990000000 watching=1 looper=ok mode=1 call=0 events=4 lastevent=1761990100000 offhooks=1 lastoffhook=1761990050000 recording=0 voip=3 voiparmed=0 tracking=1 answer=0 greeting=0 voipapps=com.viber.voip,com.whatsapp,org.telegram.messenger quality=32000 form=stereo answering=0,60,music greetingbytes=0 greetingsum=
+F	"gone"	"gone"	gone
+D	reply[0] == 'O'.code.toByte()	ok ? "OK" : "NO"	OK
+D	reply[0] == 'O'.code.toByte()	ok ? "OK" : "NO"	NO
+N	startsWith("ANSWER ")	"ANSWER " + settings	ANSWER 1,60,music
+Y	-	"GO " + state	GO ARMED
+Y	-	"GO none"	GO none
+H	startsWith("HAND ")	"HAND " + state	HAND TALKING
+H	startsWith("HAND ")	"HAND none"	HAND none
+GQ	startsWith("GREETING ")	Wire.greeting(FILE.length(), Checks.sumOf(FILE))	GREETING 96000 e2c1f5c5
+GR	"TAKE recording"	"TAKE recording"	TAKE recording
+GR	"TAKE recording"	"TAKE busy"	TAKE busy
+GR	"TAKE call"	"TAKE call"	TAKE call
+GS	startsWith("TAKE ")	Wire.taken(Greeting.stopTake())	TAKE 96000
+GP	startsWith("GREETING ")	Wire.greeting(FILE.length(), Checks.sumOf(FILE))	GREETING 96000 e2c1f5c5
+GD	-	Wire.greeting(0, null)	GREETING 0
+XC	"DIAG 1"	"DIAG 1"	DIAG 1 perms=ok incallmusic=1 screening=1 greeting=0 route=music sdk=37 voice=13 soc=SM8850 maker=HONOR model=BKQ-N49
+XA	"TEST armed"	Wire.test("armed")	TEST armed
+XA	"TEST bad-number"	Wire.test("bad-number")	TEST bad-number
+XA	"TEST emergency"	Wire.test("emergency")	TEST emergency
+XA	"TEST no-greeting"	Wire.test("no-greeting")	TEST no-greeting
+XA	"TEST busy"	Wire.test("busy")	TEST busy
+XA	"TEST armed"	Wire.test("none")	TEST none
+XR	"RESULT 1"	"RESULT 1 state="	RESULT 1 state=done route=1 realms=9416 audioms=9539 tone=0 tonechunks=0 mute=1 voice=16 played=1 arming=1762000180000 wifi=0 mixer=0 lost=0 aftersound=4520 form=stereo
+XF	startsWith("FWD ")	Wire.fwd(telephony == null	FWD error no-telephony
+XS	startsWith("FWD ")	Wire.fwd("error bad-seconds")	FWD error bad-seconds
+XP	startsWith("SIMS")	static final String SIMS = "SIMS"	SIMS default=1 1|SIM_1 2|SIM_2
+E	-	Wire.mode(Calls.recordingMode)	1
+L	-	lines.add(name);	jemrec_rec_1761990000000_in.dat
+L	startsWith(LIST_OPEN)	lines.add(LIST_OPEN + active);	open jemrec_rec_1761990000000_in.dat
+L	startsWith(LIST_END)	return "end " + count;	end 1
+S	-	((name != null ? name : "") + "\n")	jemrec_rec_1761990000000_out.dat
+C	-	Wire.reply(client.getOutputStream(), Reports.reportText())	Recorded by build 1a2b3c4d
