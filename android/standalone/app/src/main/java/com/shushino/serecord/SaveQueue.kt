@@ -264,10 +264,15 @@ class SaveWorker(context:Context,params:WorkerParameters):Worker(context,params)
         // Only this app's own temporary files are disposable. Never touch the source URI.
         check(part.dir.parentFile==jobRoot(ctx))
         part.dir.deleteRecursively()
+        runCatching { queueDestination(ctx,target) }.onFailure { folderNotice.value="Saved in the default phone folder." }
     }
 }
 
 internal fun meetingPublished(context:Context,uri:Uri){
+    try { queueMeetingCopy(context,uri) } finally { queueDestination(context,uri) }
+}
+
+private fun queueMeetingCopy(context:Context,uri:Uri){
     libraryVersion.value++
     val prefs=context.getSharedPreferences("studio",0)
     val format=Output.entries.firstOrNull { it.name==prefs.getString("meetingCopy","") } ?:return

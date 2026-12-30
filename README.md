@@ -7,7 +7,7 @@ SE Record saves local audio on Windows and Android. It began after a lecture rec
 | Platform | Download | Capture and formats |
 | --- | --- | --- |
 | Windows x64 1.2.1 | SE_Record.exe | Default output, microphone or both. WAV and optional MP3 via FFmpeg. |
-| Android 12+ | SE-Record-Android-1.1.0.apk | Device, mic or mix. WAV, MP3 and M4A. Meeting support varies by device. |
+| Android 12+ (1.1.1) | SE-Record-Android-1.1.1.apk | Device, mic or mix. WAV, MP3 and M4A. Meeting support varies by device. |
 
 ## Android
 
@@ -15,7 +15,13 @@ Open **Recorder** for permitted media, games or microphone recording. Pick an in
 
 **Meetings** uses a separate helper derived from JemRec. Setup involves Android debugging and pairing, which grant substantial access. Only pair a build you trust. Ordinary device playback capture can be silent for calls. Remote only excludes SE Record's microphone. Both sides can record the room even with the meeting mic muted. Use recording with permission. Use Stop and save or end the meeting. Review the [setup notes](android/standalone/README.md) before enabling it.
 
-Meeting capture was tested on a ZTE Blade A35 running Android 14 with Google Meet. Device support varies. Switching outputs may introduce a gap. The meter indicates signal strength, not speech clarity. Offline transcription is outside this release.
+Meeting capture was tested on a ZTE Blade A35 running Android 14 with Google Meet. Device support varies. Switching outputs may introduce a gap. The meter indicates signal strength, not speech clarity.
+
+### Offline transcription and storage
+
+In **Library > More > Transcribe**, select Fast or Standard and tap **Start transcription**. You can leave SE Record or lock the screen. Allow notifications to see progress, estimated time remaining and Cancel. Tap the completion notification to read, copy or export the text. English recognition runs locally using [Vosk](https://alphacephei.com/vosk/models). No microphone or internet connection is needed for transcription. Starting a new recording cancels transcription.
+
+Use **Settings > Save location** to choose a folder on internal storage or an SD card. Keep free space on the phone for temporary audio. See [storage and transcription details](android/standalone/README.md#save-location).
 
 **Upgrading from development builds**. Public Android releases use a dedicated release certificate. A debug installation needs an update signed with its original development key. Back up recordings and settings before any manual migration.
 

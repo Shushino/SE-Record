@@ -288,13 +288,13 @@
     <string name="share_meet_title">Share or export</string>
     <string name="share_meet_remote">Remote side only (.wav)</string>
     <string name="share_converting">Converting to .m4a…</string>
-    <string name="share_meet_remote_text">Choose a side to save as mono WAV in Music/SE Record/Meet</string>
+    <string name="share_meet_remote_text">Choose a side to save as mono WAV</string>
     <string name="meet_channel_title">Which side has the meeting audio?</string>
     <string name="meet_channel_help">SE Record 0.24.1 and later use the right channel. Earlier versions use the left. If unsure, cancel and listen to the original with stereo headphones before exporting.</string>
     <string name="meet_right">Save right · 0.24.1 or later</string>
     <string name="meet_left">Save left · 0.24 or earlier</string>
     <string name="share_meet_both">Both sides (.wav)</string>
-    <string name="share_meet_both_text">Save both channels as stereo WAV in Music/SE Record/Meet</string>
+    <string name="share_meet_both_text">Save both channels as stereo WAV</string>
     <string name="share_cancel">Cancel</string>
     <string name="share_preparing">Preparing audio…</string>
     <string name="meet_export_saved_remote">Remote-only WAV saved: %1$s%2$s</string>

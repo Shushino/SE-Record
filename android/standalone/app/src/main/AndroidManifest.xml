@@ -14,6 +14,8 @@
         android:maxSdkVersion="32"
         tools:node="replace" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -150,6 +152,9 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+        <service android:name="com.shushino.serecord.TranscriptionService"
+            android:stopWithTask="false" android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
         <service android:name="com.shushino.serecord.PlaybackService" android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
     </application>

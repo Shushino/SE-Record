@@ -58,3 +58,7 @@
 -keepclassmembers,allowshrinking,allowobfuscation class kotlinx.coroutines.** {
     *;
 }
+
+# JNI and JNA symbol lookup
+-keep class com.sun.jna.** { *; }
+-keep class org.vosk.** { *; }

@@ -99,6 +99,8 @@ internal fun clock(seconds: Long) = "%02d:%02d:%02d".format(seconds/3600, second
         if(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){jobs(ctx).isNotEmpty()} && !capturing())queue(ctx)
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val transcriptLink by SpeechJobs.link.collectAsState()
+    LaunchedEffect(transcriptLink) { if (transcriptLink != null) tab = 1 }
     var source by rememberSaveable { mutableIntStateOf(0) }
     var setup by rememberSaveable { mutableStateOf(false) }
     val media by probe.collectAsState()
@@ -149,17 +151,18 @@ internal fun clock(seconds: Long) = "%02d:%02d:%02d".format(seconds/3600, second
                     if (tab == 2) {
                         Text("Settings", style = MaterialTheme.typography.headlineMedium)
                         RecordingSettings(state,vm,ready)
+                        FolderSettings()
                         if(media.phase==Phase.IDLE) FormatControls(cfg,save)
                         OverlayOptions()
                         if (ready && live == null) MeetingOptions(state,vm,true) {}
                         CardBody {
                             Text("Privacy & storage", color = mint)
                             Text("Remote only leaves the recorder microphone off. Both sides records your surroundings even if you mute yourself in Meet.")
-                            Text("Originals stay on this phone. Meeting WAV exports go to Music/SE Record/Meet. Device audio goes to Music/Recordings/SE Record.", color = soft)
+                            Text("Save location applies to new recordings and audio exports. Temporary files use phone storage. Transcripts have their own file picker.", color = soft)
                             Text("You control Wireless debugging in Android settings. Turn it off after use.", color = soft)
                         }
                         CardBody {
-                            Text("SE Record  /  1.1.0", color = mint)
+                            Text("SE Record  /  1.1.1", color = mint)
                             Text("Meeting engine and export tools adapted from JemRec under Apache 2.0. Includes scrcpy-derived components.", color = soft)
                             Credits()
                         }

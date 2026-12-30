@@ -48,7 +48,10 @@ class MainActivity : ComponentActivity() {
         // A notification's button - play this call, run the self-test. Only
         // on a fresh start: a recreated activity carries the same intent, and
         // rotating the phone must not play the call again.
-        if (savedInstanceState == null) DeepLink.offer(this, intent)
+        if (savedInstanceState == null) {
+            com.shushino.serecord.SpeechJobs.openNotification(this, intent)
+            DeepLink.offer(this, intent)
+        }
 
         setContent {
             // Watched, not read once: a theme picked in Settings repaints
@@ -69,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        com.shushino.serecord.SpeechJobs.openNotification(this, intent)
         if (!DeepLink.leadsElsewhere(intent)) cameIn()
         DeepLink.offer(this, intent)
     }

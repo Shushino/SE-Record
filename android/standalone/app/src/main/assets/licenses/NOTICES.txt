@@ -337,3 +337,11 @@ Each under the SIL Open Font License 1.1, its text in this folder:
 Jump3r Java MP3 encoder, based on LAME. LGPL 2.1 or later. See licenses/LGPL-2.1.txt.
 Source: https://repo.maven.apache.org/maven2/de/sciss/jump3r/1.0.5/jump3r-1.0.5-sources.jar
 Built from: de.sciss:jump3r:1.0.5
+
+Offline transcription
+Built from: com.alphacephei:vosk-android:0.3.75
+Vosk API and vosk-model-small-en-us-0.15, Alpha Cephei, Apache License 2.0
+https://github.com/alphacep/vosk-api and https://alphacephei.com/vosk/models
+Built from: net.java.dev.jna:jna:5.18.1
+Java Native Access, copyright the JNA authors. Distributed under Apache License 2.0.
+https://github.com/java-native-access/jna

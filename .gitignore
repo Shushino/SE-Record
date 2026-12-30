@@ -12,3 +12,4 @@ cmake-build-*/
 *.wav
 *.mp3
 *.wavtmp
+/.codex-attachments/

@@ -25,7 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class Entry(val uri:Uri,val name:String,val ms:Long,val bytes:Long,val date:Long,val folder:String){
+internal data class Entry(val uri:Uri,val name:String,val ms:Long,val bytes:Long,val date:Long,val folder:String){
     val ext=name.substringAfterLast('.').lowercase()
     val meeting=ext=="ogg"
     val part=name.substringBeforeLast('.').substringAfterLast("_p","").toIntOrNull()
@@ -59,9 +59,9 @@ private fun library(ctx:Context):List<Entry> {
             if(item.ext in listOf("ogg","wav","mp3","m4a"))result.add(item)
         }
     }
-    return result
+    return (result + folderEntries(ctx)).sortedByDescending { it.date }
 }
-private fun owned(ctx:Context,item:Entry):Boolean = ctx.contentResolver.query(item.uri,
+internal fun owned(ctx:Context,item:Entry):Boolean = if(android.provider.DocumentsContract.isDocumentUri(ctx,item.uri)) folderOwned(ctx,item) else ctx.contentResolver.query(item.uri,
     arrayOf(Media.DISPLAY_NAME,Media.OWNER_PACKAGE_NAME,Media.SIZE),null,null,null)?.use {
     it.moveToFirst() && it.getString(0)==item.name && it.getString(1)==ctx.packageName && it.getLong(2)==item.bytes
 }==true
@@ -118,6 +118,7 @@ private class Deck:AutoCloseable {
     var reload by remember { mutableIntStateOf(0) }
     val version by libraryVersion.collectAsState()
     val status by saveStatus.collectAsState()
+    val folderMessage by folderNotice.collectAsState()
     val deck=remember { Deck() }
     val scope=rememberCoroutineScope()
     var issue by remember {mutableStateOf("")}
@@ -143,6 +144,16 @@ private class Deck:AutoCloseable {
             .filterValues { items -> items.any { title(it).contains(query,true) || it.name.contains(query,true) } }
     }
     var action by remember{mutableStateOf("")}
+    val task by SpeechJobs.state.collectAsState()
+    val link by SpeechJobs.link.collectAsState()
+    var speech by remember { mutableStateOf<Pair<android.net.Uri, Long>?>(null) }
+    LaunchedEffect(link) {
+        link?.let { uri ->
+            speech = uri to (task?.takeIf { it.uri == uri }?.duration ?: files?.find { it.uri == uri }?.ms ?: 0L)
+            SpeechJobs.link.value = null
+        }
+    }
+    speech?.let { (uri, ms) -> key(uri) { TranscriptDialog(uri,ms,busy) { speech=null } } }
     var edit by remember{mutableStateOf<Entry?>(null)}
     var name by remember{mutableStateOf("")}
     fun toast(msg:String)=Toast.makeText(ctx,msg,Toast.LENGTH_LONG).show()
@@ -153,9 +164,15 @@ private class Deck:AutoCloseable {
                 Text("Library",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.weight(1f))
                 TextButton({reload++;vm.refresh()}){Text("Refresh")}
             }
+            task?.takeIf { it.running }?.let { active ->
+                OutlinedButton({ speech = active.uri to active.duration }) {
+                    Text("Transcribing: " + active.progress.text)
+                }
+            }
             OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search titles and files")})
             Choices(listOf("All","Meetings","Recorder","Exports"),filter){filter=it}
             if(status.isNotBlank())Text(status,color=mint)
+            if(folderMessage.isNotBlank())Text(folderMessage,color=coral)
             if(issue.isNotEmpty())Text(issue,color=coral)
         }
         items(parts,key={it.dir.name}) { part->
@@ -200,6 +217,7 @@ private class Deck:AutoCloseable {
                         OutlinedButton({open(entry,"Export")},enabled=!busy){Text("Export")}
                         TextButton({open(entry,"Options")}){Text("More")}
                     }
+                    TextButton({deck.close();speech=entry.uri to entry.ms},enabled=!busy){Text("Transcribe")}
                 }
             }
         }
@@ -233,7 +251,9 @@ private class Deck:AutoCloseable {
                                 }
                             }){Text("Save "+format.name)}
                         }
-                        state.recordings.find { it.name==item.name && it.isGoogleMeet }?.let { rec->
+                        val rec=state.recordings.find { it.uri==item.uri }
+                            ?: com.jemcik.jemrec.recordings.Recording(item.name,item.uri,"",false,"","")
+                        if(rec.isGoogleMeet){
                             TextButton({edit=null;vm.share(rec)}){Text("Meet channel options")}
                         }
                     }
@@ -254,11 +274,11 @@ private class Deck:AutoCloseable {
                 "Delete"->TextButton({
                     edit=null;deck.close()
                     scope.launch {
-                        val ok=withContext(Dispatchers.IO){runCatching {owned(ctx,item) && ctx.contentResolver.delete(item.uri,null,null)==1}.getOrDefault(false)}
-                        if(!ok)toast("File changed or unavailable")
+                        val ok=withContext(Dispatchers.IO){runCatching {deleteEntry(ctx,item)}.getOrDefault(false)}
+                        if(ok) SpeechJobs.forget(ctx,item.uri) else toast("File changed or unavailable")
                         reload++;vm.refresh()
                     }
-                },enabled=!busy){Text("Delete",color=coral)}
+                },enabled=!busy && !(task?.running == true && task?.uri == item.uri)){Text("Delete",color=coral)}
                 else->TextButton({edit=null}){Text("Close")}
             }
         },dismissButton={if(action=="Delete" || action=="Rename")TextButton({edit=null}){Text("Cancel")}})

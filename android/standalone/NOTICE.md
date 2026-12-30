@@ -2,6 +2,10 @@
 
 Based on [JemRec 1.25](https://github.com/jemcik/JemRec/tree/1.25) by jemcik. Modified by Shushino for SE Record. Changes include app identity, artwork, navigation, recording modes, processing, playback, file management and export. Retained upstream code and notices follow.
 
+## Offline speech recognition
+
+SE Record uses [Vosk](https://github.com/alphacep/vosk-api), [Java Native Access](https://github.com/java-native-access/jna) and vosk-model-small-en-us-0.15 (copyright 2020 Alpha Cephei Inc) under Apache 2.0. Fast mode adjusts the local working copy of the recognizer configuration. The bundled archive is unchanged.
+
 ## Third-party notices
 
 JemRec is licensed under the Apache License, Version 2.0.

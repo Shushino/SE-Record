@@ -75,6 +75,7 @@ internal class MeetWavExporter(private val context: Context) {
                     "Android could not publish the WAV file."
                 }
                 published = true
+                runCatching { com.shushino.serecord.queueDestination(context,output) }.onFailure { com.shushino.serecord.folderNotice.value="WAV saved in the default phone folder." }
                 return MeetWavExportResult(fileName, remoteSignal)
             } catch (failure: Throwable) {
                 if (!published) {

@@ -1,4 +1,6 @@
 // Modified for SE Record by Shushino. See NOTICE.md.
+import java.security.MessageDigest
+import java.net.URI
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -327,6 +329,8 @@ dependencies {
     // connected through it on the Honor from a fresh setup.
     implementation("org.conscrypt:conscrypt-android:2.10.0")
 
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.material3:material3")
     // Play and Share glyphs for the recordings list. The -core set, not
@@ -596,3 +600,33 @@ val checkLicenceNotices = tasks.register("checkLicenceNotices") {
 }
 
 tasks.named("preBuild") { dependsOn(checkLicenceNotices) }
+
+// Package the English acoustic model for offline use, with no download on the phone.
+val speechAssets = layout.buildDirectory.dir("generated/speechAssets")
+val speechArchive = "vosk-model-small-en-us-0.15.zip"
+val cachedSpeech = gradle.gradleUserHomeDir.resolve("caches/se-record/$speechArchive")
+val offlineBuild = gradle.startParameter.isOffline
+val prepareSpeech by tasks.registering {
+    val expected = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+    val target = speechAssets.get().file(speechArchive).asFile
+    inputs.property("sha256", expected)
+    outputs.file(target)
+    doLast {
+        if (!cachedSpeech.isFile) {
+            check(!offlineBuild) { "Run once online to cache $speechArchive" }
+            cachedSpeech.parentFile.mkdirs()
+            val temp = File.createTempFile("vosk", ".zip", cachedSpeech.parentFile)
+            try {
+                URI("https://alphacephei.com/vosk/models/$speechArchive").toURL().openStream().use { input ->
+                    temp.outputStream().use { input.copyTo(it) }
+                }
+                check(MessageDigest.getInstance("SHA-256").digest(temp.readBytes()).joinToString("") { "%02x".format(it) } == expected)
+                temp.copyTo(cachedSpeech, overwrite = true)
+            } finally { temp.delete() }
+        }
+        check(MessageDigest.getInstance("SHA-256").digest(cachedSpeech.readBytes()).joinToString("") { "%02x".format(it) } == expected)
+        cachedSpeech.copyTo(target, overwrite = true)
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(speechAssets.get().asFile)
+tasks.named("preBuild") { dependsOn(prepareSpeech) }
